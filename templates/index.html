@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>מאמן חידות שחמט יומי</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --light-sq: #f0d9b5;
+      --dark-sq: #b58863;
+      --accent: #22c55e;
+      --blunder: #ef4444;
+      --miss: #f59e0b;
+      --mistake: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      touch-action: manipulation;
+    }
+    header {
+      background: #020617;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 19px; }
+    select, button {
+      font-family: inherit;
+      font-size: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      padding: 10px 14px;
+      min-height: 44px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:hover { border-color: #64748b; }
+    button.primary { background: #16a34a; border-color: #16a34a; font-weight: 700; }
+    button.primary:hover { background: #15803d; }
+    main {
+      max-width: 1220px;
+      margin: 18px auto;
+      padding: 0 12px 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 380px;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      main {
+        grid-template-columns: 1fr;
+        margin: 12px auto;
+        gap: 14px;
+      }
+    }
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+    }
+    .board {
+      width: min(94vw, 660px);
+      height: min(94vw, 660px);
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border: 3px solid #475569;
+      border-radius: 8px;
+      overflow: hidden;
+      user-select: none;
+      direction: ltr;
+    }
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(30px, 8vw, 54px);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sq.light { background: var(--light-sq); }
+    .sq.dark { background: var(--dark-sq); }
+    .sq.selected { box-shadow: inset 0 0 0 4px #eab308; }
+    .sq.hint { box-shadow: inset 0 0 0 4px #38bdf8; }
+    .sq.best-from, .sq.best-to { box-shadow: inset 0 0 0 4px #22c55e; }
+    .sq.mistake-from, .sq.mistake-to { box-shadow: inset 0 0 0 4px #ef4444; }
+    .sq.legal::after {
+      content: "";
+      width: 26%;
+      height: 26%;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.38);
+      position: absolute;
+    }
+    .piece-w {
+      color: #ffffff;
+      text-shadow: 0 0 2px #000, 0 1px 2px #000;
+    }
+    .piece-b {
+      color: #111827;
+      text-shadow: 0 0 1px rgba(255,255,255,0.45);
+    }
+    .coord {
+      position: absolute;
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+    .coord.rank { top: 2px; left: 3px; }
+    .coord.file { bottom: 2px; right: 3px; }
+    .sq.light .coord { color: #8c6239; }
+    .sq.dark .coord { color: #f0d9b5; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      width: 100%;
+      max-width: 660px;
+    }
+    @media (max-width: 600px) {
+      .controls button {
+        flex: 1 1 calc(50% - 8px);
+        font-size: 13px;
+        padding: 10px 8px;
+      }
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .badge.blunder { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid var(--blunder); }
+    .badge.miss { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid var(--miss); }
+    .badge.mistake { background: rgba(59,130,246,0.18); color: #93c5fd; border: 1px solid var(--mistake); }
+    .status-box {
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.5;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .status-box.ok { border-color: var(--accent); color: #86efac; }
+    .status-box.err { border-color: var(--blunder); color: #fca5a5; }
+    .explain-box {
+      display: none;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.6;
+      background: #0b1220;
+      border: 1px solid #334155;
+    }
+    .explain-box.open { display: block; }
+    .explain-title { font-weight: 700; margin-bottom: 4px; }
+    .puzzle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .puzzle-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 13px;
+      min-height: 44px;
+    }
+    .puzzle-item.active { border-color: #38bdf8; background: #172554; }
+    .muted { color: var(--muted); font-size: 13px; }
+    a.btn-link {
+      display: inline-block;
+      text-decoration: none;
+      color: var(--text);
+      background: #0f172a;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .promo-modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: none; align-items: center; justify-content: center; z-index: 50;
+    }
+    .promo-modal.open { display: flex; }
+    .promo-box {
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 18px; border-radius: 12px; text-align: center;
+    }
+    .promo-choices { display: flex; gap: 10px; margin-top: 12px; justify-content: center; }
+    .promo-choices button { font-size: 30px; padding: 8px 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>♟️ מאמן חידות שחמט יומי</h1>
+    <div id="dateWrap" style="display:flex;gap:10px;align-items:center;">
+      <label for="dateSelect" class="muted">תאריך:</label>
+      <select id="dateSelect"></select>
+    </div>
+  </header>
+
+  <main>
+    <div class="board-wrap">
+      <div id="board" class="board"></div>
+      <div class="controls">
+        <button id="prevBtn">→ הקודם</button>
+        <button id="hintBtn">💡 רמז</button>
+        <button id="mistakeBtn" style="border-color:#ef4444;color:#fca5a5;">❌ הצג את הטעות שלי</button>
+        <button id="revealBtn" style="border-color:#22c55e;color:#86efac;">✅ הפתרון הכי נכון</button>
+        <button id="resetBtn">🔄 איפוס</button>
+        <button id="nextBtn" class="primary">הבא ←</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div id="puzzleMeta">
+        <div class="muted">טוען חידות...</div>
+      </div>
+
+      <div id="statusBox" class="status-box">
+        מצא את המהלך הטוב ביותר!
+      </div>
+
+      <div id="explainBox" class="explain-box"></div>
+
+      <div id="externalLinks" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+
+      <hr style="border:none;border-top:1px solid var(--border);width:100%;margin:4px 0;" />
+      <div style="font-weight:600;font-size:14px;">החידות ליום זה</div>
+      <div id="puzzleList" class="puzzle-list"></div>
+    </div>
+  </main>
+
+  <div id="promoModal" class="promo-modal">
+    <div class="promo-box">
+      <div style="font-weight:600;">בחר כלי להכתרה</div>
+      <div class="promo-choices">
+        <button data-promo="q">♕</button>
+        <button data-promo="r">♖</button>
+        <button data-promo="b">♗</button>
+        <button data-promo="n">♘</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const EMBEDDED_DATA = null;
+
+    const PIECES = {
+      P: "♙", N: "♘", B: "♗", R: "♖", Q: "♕", K: "♔",
+      p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚"
+    };
+
+    const CATEGORY_HE = {
+      blunder: "טעות גסה",
+      miss: "החמצה",
+      mistake: "טעות"
+    };
+
+    let puzzles = [];
+    let currentIndex = 0;
+    let selectedSq = null;
+    let hintSq = null;
+    let activeFen = null;
+    let solutionHighlight = null;
+    let mistakeHighlight = null;
+    let pendingPromoMove = null;
+
+    const boardEl = document.getElementById("board");
+    const dateSelect = document.getElementById("dateSelect");
+    const puzzleMeta = document.getElementById("puzzleMeta");
+    const statusBox = document.getElementById("statusBox");
+    const explainBox = document.getElementById("explainBox");
+    const puzzleList = document.getElementById("puzzleList");
+    const externalLinks = document.getElementById("externalLinks");
+    const promoModal = document.getElementById("promoModal");
+
+    function getLocalSolvedSet(dateStr) {
+      try {
+        return new Set(JSON.parse(localStorage.getItem("chess_solved_" + dateStr) || "[]"));
+      } catch {
+        return new Set();
+      }
+    }
+
+    function markLocalSolved(dateStr, puzzleId) {
+      const s = getLocalSolvedSet(dateStr);
+      s.add(puzzleId);
+      try {
+        localStorage.setItem("chess_solved_" + dateStr, JSON.stringify([...s]));
+      } catch {}
+    }
+
+    function parseFenBoard(fen) {
+      const placement = fen.split(" ")[0];
+      const rows = placement.split("/");
+      const grid = {};
+      for (let r = 0; r < 8; r++) {
+        const rank = 8 - r;
+        let fileIdx = 0;
+        for (const ch of rows[r]) {
+          if (ch >= "1" && ch <= "8") {
+            fileIdx += parseInt(ch, 10);
+          } else {
+            const sq = "abcdefgh"[fileIdx] + rank;
+            grid[sq] = ch;
+            fileIdx++;
+          }
+        }
+      }
+      return grid;
+    }
+
+    function currentPuzzle() {
+      return puzzles[currentIndex] || null;
+    }
+
+    function setStatus(text, type = "") {
+      statusBox.textContent = text;
+      statusBox.className = "status-box" + (type ? " " + type : "");
+    }
+
+    function setExplanation(title, body, color = "#93c5fd") {
+      if (!body) {
+        explainBox.classList.remove("open");
+        explainBox.innerHTML = "";
+        return;
+      }
+      explainBox.innerHTML = `<div class="explain-title" style="color:${color};">${title}</div><div>${body}</div>`;
+      explainBox.classList.add("open");
+    }
+
+    function renderBoard() {
+      const p = currentPuzzle();
+      boardEl.innerHTML = "";
+      if (!p) return;
+
+      const fenToShow = activeFen || p.fen;
+      const grid = parseFenBoard(fenToShow);
+      const isWhite = p.player_color === "white";
+      const ranks = isWhite ? [8,7,6,5,4,3,2,1] : [1,2,3,4,5,6,7,8];
+      const files = isWhite ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+
+      const legalTargets = new Set();
+      if (selectedSq && !activeFen) {
+        for (const m of p.legal_moves) {
+          if (m.startsWith(selectedSq)) {
+            legalTargets.add(m.slice(2, 4));
+          }
+        }
+      }
+
+      ranks.forEach((rank, rIdx) => {
+        files.forEach((fileIdx, cIdx) => {
+          const fileChar = "abcdefgh"[fileIdx];
+          const sqName = fileChar + rank;
+          const isLight = (rank + fileIdx) % 2 === 1;
+
+          const sqEl = document.createElement("div");
+          sqEl.className = "sq " + (isLight ? "light" : "dark");
+          if (selectedSq === sqName) sqEl.classList.add("selected");
+          if (hintSq === sqName) sqEl.classList.add("hint");
+          if (legalTargets.has(sqName)) sqEl.classList.add("legal");
+          if (solutionHighlight) {
+            if (solutionHighlight.from === sqName) sqEl.classList.add("best-from");
+            if (solutionHighlight.to === sqName) sqEl.classList.add("best-to");
+          }
+          if (mistakeHighlight) {
+            if (mistakeHighlight.from === sqName) sqEl.classList.add("mistake-from");
+            if (mistakeHighlight.to === sqName) sqEl.classList.add("mistake-to");
+          }
+
+          if (cIdx === 0) {
+            const rLabel = document.createElement("span");
+            rLabel.className = "coord rank";
+            rLabel.textContent = rank;
+            sqEl.appendChild(rLabel);
+          }
+          if (rIdx === 7) {
+            const fLabel = document.createElement("span");
+            fLabel.className = "coord file";
+            fLabel.textContent = fileChar;
+            sqEl.appendChild(fLabel);
+          }
+
+          const piece = grid[sqName];
+          if (piece) {
+            const span = document.createElement("span");
+            span.textContent = PIECES[piece];
+            span.className = piece === piece.toUpperCase() ? "piece-w" : "piece-b";
+            sqEl.appendChild(span);
+          }
+
+          sqEl.addEventListener("click", () => onSquareClick(sqName, piece));
+          boardEl.appendChild(sqEl);
+        });
+      });
+    }
+
+    function onSquareClick(sqName, piece) {
+      const p = currentPuzzle();
+      if (!p || activeFen) return;
+
+      const isPlayerPiece = piece && (
+        (p.player_color === "white" && piece === piece.toUpperCase()) ||
+        (p.player_color === "black" && piece === piece.toLowerCase())
+      );
+
+      if (!selectedSq) {
+        if (isPlayerPiece) {
+          selectedSq = sqName;
+          renderBoard();
+        }
+        return;
+      }
+
+      if (selectedSq === sqName) {
+        selectedSq = null;
+        renderBoard();
+        return;
+      }
+
+      const matchingMoves = p.legal_moves.filter(m => m.startsWith(selectedSq + sqName));
+      if (matchingMoves.length === 0) {
+        selectedSq = isPlayerPiece ? sqName : null;
+        renderBoard();
+        return;
+      }
+
+      if (matchingMoves.length > 1) {
+        pendingPromoMove = selectedSq + sqName;
+        promoModal.classList.add("open");
+        return;
+      }
+
+      submitMove(matchingMoves[0]);
+    }
+
+    async function submitMove(moveUci) {
+      const p = currentPuzzle();
+      selectedSq = null;
+      hintSq = null;
+
+      let data;
+      if (EMBEDDED_DATA) {
+        const isCorrect = moveUci.toLowerCase() === p.best_move_uci.toLowerCase();
+        if (isCorrect) {
+          markLocalSolved(p.puzzle_date, p.id);
+          data = {
+            correct: true,
+            best_move_uci: p.best_move_uci,
+            best_move_san: p.best_move_san,
+            pv_san: p.pv_san,
+            best_eval: p.best_eval,
+            played_eval: p.played_eval,
+            best_reason_he: p.best_reason_he,
+            solution_fen: p.solution_fen
+          };
+        } else {
+          data = {
+            correct: false,
+            message: "זה לא המהלך הטוב ביותר — נסה שוב!"
+          };
+        }
+      } else {
+        const res = await fetch(`/api/puzzles/${p.id}/attempt`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ move_uci: moveUci })
+        });
+        data = await res.json();
+      }
+
+      if (data.correct) {
+        p.solved = true;
+        p.best_move_uci = data.best_move_uci;
+        p.best_move_san = data.best_move_san;
+        p.pv_san = data.pv_san;
+        p.best_eval = data.best_eval;
+        p.played_eval = data.played_eval;
+        p.best_reason_he = data.best_reason_he;
+        p.solution_fen = data.solution_fen;
+        activeFen = data.solution_fen;
+        mistakeHighlight = null;
+        solutionHighlight = { from: data.best_move_uci.slice(0,2), to: data.best_move_uci.slice(2,4) };
+        setStatus(`✅ נכון מאוד! המהלך הטוב ביותר הוא ${data.best_move_san} (${data.best_eval})`, "ok");
+        setExplanation("למה זה הפתרון הנכון:", data.best_reason_he, "#86efac");
+        renderPuzzleList();
+      } else {
+        setStatus(`❌ ${data.message || "לא המהלך הטוב ביותר — נסה שוב!"}`, "err");
+      }
+      renderBoard();
+    }
+
+    function renderMeta() {
+      const p = currentPuzzle();
+      if (!p) {
+        puzzleMeta.innerHTML = `<div class="muted">לא נמצאו חידות לתאריך זה.</div>`;
+        externalLinks.innerHTML = "";
+        return;
+      }
+
+      const colorHe = p.player_color === "white" ? "לבן" : "שחור";
+      const catHe = CATEGORY_HE[p.category] || p.category;
+      puzzleMeta.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>חידה ${currentIndex + 1} מתוך ${puzzles.length}</strong>
+          <span class="badge ${p.category}">${catHe}</span>
+        </div>
+        <div style="margin-top:8px;font-size:15px;font-weight:600;direction:ltr;text-align:right;">${p.white} vs ${p.black}</div>
+        <div class="muted" style="margin-top:4px;">
+          משחק ב<strong>${colorHe}</strong> &middot; מסע ${p.move_number}<br/>
+          במשחק שיחקת: <code dir="ltr">${p.played_move_san}</code>
+        </div>
+      `;
+
+      const lichessFen = encodeURIComponent(p.fen.replaceAll(" ", "_"));
+      externalLinks.innerHTML = `
+        <a class="btn-link" href="${p.game_url}" target="_blank" rel="noopener">המשחק ב-Chess.com ↗</a>
+        <a class="btn-link" href="https://lichess.org/analysis/${lichessFen}?color=${p.player_color}" target="_blank" rel="noopener">ניתוח ב-Lichess ↗</a>
+      `;
+    }
+
+    function renderPuzzleList() {
+      puzzleList.innerHTML = "";
+      puzzles.forEach((p, idx) => {
+        const div = document.createElement("div");
+        div.className = "puzzle-item" + (idx === currentIndex ? " active" : "");
+        const catHe = CATEGORY_HE[p.category] || p.category;
+        div.innerHTML = `
+          <span>${p.solved ? "✅" : "⬜"} #${idx + 1} מסע ${p.move_number} (<span dir="ltr">${p.played_move_san}</span>)</span>
+          <span class="badge ${p.category}">${catHe}</span>
+        `;
+        div.addEventListener("click", () => selectPuzzle(idx));
+        puzzleList.appendChild(div);
+      });
+    }
+
+    function selectPuzzle(idx) {
+      currentIndex = idx;
+      selectedSq = null;
+      hintSq = null;
+      const p = currentPuzzle();
+      const colorHe = p && p.player_color === "white" ? "לבן" : "שחור";
+      if (p && p.solved && p.solution_fen) {
+        activeFen = p.solution_fen;
+        mistakeHighlight = null;
+        solutionHighlight = { from: p.best_move_uci.slice(0,2), to: p.best_move_uci.slice(2,4) };
+        setStatus(`✅ נפתר! המהלך הטוב ביותר: ${p.best_move_san} (${p.best_eval})`, "ok");
+        setExplanation("למה זה הפתרון הנכון:", p.best_reason_he, "#86efac");
+      } else {
+        activeFen = null;
+        solutionHighlight = null;
+        mistakeHighlight = null;
+        setStatus(p ? `מצא את המהלך הטוב ביותר עבור ${colorHe}!` : "לא נבחרה חידה.");
+        setExplanation("", "");
+      }
+      renderMeta();
+      renderPuzzleList();
+      renderBoard();
+    }
+
+    async function loadDate(targetDate, preferredPuzzleId = null) {
+      if (EMBEDDED_DATA) {
+        const solvedSet = getLocalSolvedSet(EMBEDDED_DATA.date);
+        puzzles = (EMBEDDED_DATA.puzzles || []).map(p => ({
+          ...p,
+          solved: p.solved || solvedSet.has(p.id)
+        }));
+      } else {
+        const url = targetDate ? `/api/puzzles?date=${encodeURIComponent(targetDate)}` : "/api/puzzles";
+        const res = await fetch(url);
+        const data = await res.json();
+        puzzles = data.puzzles || [];
+      }
+
+      let startIdx = 0;
+      if (preferredPuzzleId) {
+        const found = puzzles.findIndex(p => String(p.id) === String(preferredPuzzleId));
+        if (found >= 0) startIdx = found;
+      }
+      selectPuzzle(startIdx);
+    }
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const urlDate = params.get("date");
+      const urlPuzzle = params.get("puzzle");
+
+      if (EMBEDDED_DATA) {
+        dateSelect.innerHTML = "";
+        const opt = document.createElement("option");
+        opt.value = EMBEDDED_DATA.date;
+        opt.textContent = EMBEDDED_DATA.date;
+        dateSelect.appendChild(opt);
+        dateSelect.disabled = true;
+        await loadDate(EMBEDDED_DATA.date, urlPuzzle);
+        return;
+      }
+
+      const res = await fetch("/api/dates");
+      const data = await res.json();
+      const dates = data.dates || [];
+
+      dateSelect.innerHTML = "";
+      if (dates.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "אין תאריכים עדיין";
+        dateSelect.appendChild(opt);
+      } else {
+        dates.forEach(d => {
+          const opt = document.createElement("option");
+          opt.value = d.puzzle_date;
+          opt.textContent = `${d.puzzle_date} (${d.solved_count}/${d.total} נפתרו)`;
+          dateSelect.appendChild(opt);
+        });
+      }
+
+      const initialDate = urlDate || (dates[0] && dates[0].puzzle_date) || "";
+      if (initialDate) dateSelect.value = initialDate;
+      await loadDate(initialDate, urlPuzzle);
+    }
+
+    dateSelect.addEventListener("change", () => loadDate(dateSelect.value));
+    document.getElementById("prevBtn").addEventListener("click", () => {
+      if (currentIndex > 0) selectPuzzle(currentIndex - 1);
+    });
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      if (currentIndex < puzzles.length - 1) selectPuzzle(currentIndex + 1);
+    });
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      selectedSq = null;
+      hintSq = null;
+      activeFen = null;
+      solutionHighlight = null;
+      mistakeHighlight = null;
+      const p = currentPuzzle();
+      const colorHe = p && p.player_color === "white" ? "לבן" : "שחור";
+      setStatus(p ? `מצא את המהלך הטוב ביותר עבור ${colorHe}!` : "");
+      setExplanation("", "");
+      renderBoard();
+    });
+    document.getElementById("hintBtn").addEventListener("click", async () => {
+      const p = currentPuzzle();
+      if (!p) return;
+      let fromSq;
+      if (EMBEDDED_DATA) {
+        fromSq = p.best_move_uci.slice(0, 2);
+      } else {
+        const res = await fetch(`/api/puzzles/${p.id}/hint`);
+        const data = await res.json();
+        fromSq = data.from_square;
+      }
+      hintSq = fromSq;
+      setStatus(`💡 רמז: בדוק את הכלי שנמצא על משבצת ${fromSq}.`);
+      renderBoard();
+    });
+    document.getElementById("mistakeBtn").addEventListener("click", async () => {
+      const p = currentPuzzle();
+      if (!p) return;
+      let data;
+      if (EMBEDDED_DATA) {
+        data = p;
+      } else {
+        const res = await fetch(`/api/puzzles/${p.id}/mistake`, { method: "POST" });
+        data = await res.json();
+      }
+      activeFen = data.mistake_fen;
+      solutionHighlight = null;
+      mistakeHighlight = { from: data.played_move_uci.slice(0,2), to: data.played_move_uci.slice(2,4) };
+      const catHe = CATEGORY_HE[data.category] || data.category;
+      setStatus(`❌ ה${catHe} שלך: ${data.played_move_san} (הערכה הפכה ל-${data.played_eval} במקום ${data.best_eval})`, "err");
+      setExplanation("למה זו טעות:", data.mistake_reason_he, "#fca5a5");
+      renderBoard();
+    });
+    document.getElementById("revealBtn").addEventListener("click", async () => {
+      const p = currentPuzzle();
+      if (!p) return;
+      let data;
+      if (EMBEDDED_DATA) {
+        data = p;
+      } else {
+        const res = await fetch(`/api/puzzles/${p.id}/reveal`, { method: "POST" });
+        data = await res.json();
+      }
+      activeFen = data.solution_fen;
+      mistakeHighlight = null;
+      solutionHighlight = { from: data.best_move_uci.slice(0,2), to: data.best_move_uci.slice(2,4) };
+      setStatus(`✅ הפתרון הכי נכון: ${data.best_move_san} (${data.best_eval} לעומת ${data.played_eval})`, "ok");
+      setExplanation("למה זה הפתרון הנכון:", data.best_reason_he, "#86efac");
+      renderBoard();
+    });
+
+    promoModal.querySelectorAll("button[data-promo]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const promo = btn.getAttribute("data-promo");
+        promoModal.classList.remove("open");
+        if (pendingPromoMove) {
+          const move = pendingPromoMove + promo;
+          pendingPromoMove = null;
+          submitMove(move);
+        }
+      });
+    });
+
+    init();
+  </script>
+</body>
+</html>

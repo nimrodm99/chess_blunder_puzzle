@@ -523,7 +523,7 @@
         activeFen = data.solution_fen;
         mistakeHighlight = null;
         solutionHighlight = { from: data.best_move_uci.slice(0,2), to: data.best_move_uci.slice(2,4) };
-        setStatus(`✅ נכון מאוד! המהלך הטוב ביותר הוא ${data.best_move_san} (${data.best_eval})`, "ok");
+        setStatus(`✅ נכון מאוד! המהלך הטוב ביותר הוא ${data.best_move_san}`, "ok");
         setExplanation("למה זה הפתרון הנכון:", data.best_reason_he, "#86efac");
         renderPuzzleList();
       } else {
@@ -586,7 +586,7 @@
         activeFen = p.solution_fen;
         mistakeHighlight = null;
         solutionHighlight = { from: p.best_move_uci.slice(0,2), to: p.best_move_uci.slice(2,4) };
-        setStatus(`✅ נפתר! המהלך הטוב ביותר: ${p.best_move_san} (${p.best_eval})`, "ok");
+        setStatus(`✅ נפתר! המהלך הטוב ביותר: ${p.best_move_san}`, "ok");
         setExplanation("למה זה הפתרון הנכון:", p.best_reason_he, "#86efac");
       } else {
         activeFen = null;
@@ -710,7 +710,7 @@
       solutionHighlight = null;
       mistakeHighlight = { from: data.played_move_uci.slice(0,2), to: data.played_move_uci.slice(2,4) };
       const catHe = CATEGORY_HE[data.category] || data.category;
-      setStatus(`❌ ה${catHe} שלך: ${data.played_move_san} (הערכה הפכה ל-${data.played_eval} במקום ${data.best_eval})`, "err");
+      setStatus(`❌ ה${catHe} שלך: ${data.played_move_san}`, "err");
       setExplanation("למה זו טעות:", data.mistake_reason_he, "#fca5a5");
       renderBoard();
     });
@@ -727,7 +727,7 @@
       activeFen = data.solution_fen;
       mistakeHighlight = null;
       solutionHighlight = { from: data.best_move_uci.slice(0,2), to: data.best_move_uci.slice(2,4) };
-      setStatus(`✅ הפתרון הכי נכון: ${data.best_move_san} (${data.best_eval} לעומת ${data.played_eval})`, "ok");
+      setStatus(`✅ הפתרון הכי נכון: ${data.best_move_san}`, "ok");
       setExplanation("למה זה הפתרון הנכון:", data.best_reason_he, "#86efac");
       renderBoard();
     });

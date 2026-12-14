@@ -45,11 +45,55 @@ PIECE_NAMES_HE = {
     chess.KING: "מלך",
 }
 
+PIECE_VALUES = {
+    chess.PAWN: 1,
+    chess.KNIGHT: 3,
+    chess.BISHOP: 3,
+    chess.ROOK: 5,
+    chess.QUEEN: 9,
+    chess.KING: 0,
+}
+
+
+def _material_score(board: chess.Board, color: chess.Color) -> int:
+    total = 0
+    for pt, val in PIECE_VALUES.items():
+        if val:
+            total += len(board.pieces(pt, color)) * val
+    return total
+
+
+def _find_hanging_pieces(board: chess.Board, color: chess.Color) -> list[tuple[chess.PieceType, str]]:
+    """Return non-pawn pieces of `color` that are attacked by opponent and undefended."""
+    opp = not color
+    hanging: list[tuple[chess.PieceType, str]] = []
+    for pt in (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT):
+        for sq in board.pieces(pt, color):
+            if board.is_attacked_by(opp, sq) and not board.is_attacked_by(color, sq):
+                hanging.append((pt, chess.square_name(sq)))
+    return hanging
+
+
+def _count_attacked_valuable_targets(
+    board: chess.Board, attacker_color: chess.Color, from_sq: chess.Square
+) -> list[chess.PieceType]:
+    """Return valuable opponent piece types attacked from `from_sq`."""
+    opp = not attacker_color
+    targets: list[chess.PieceType] = []
+    for sq in board.attacks(from_sq):
+        piece = board.piece_at(sq)
+        if piece and piece.color == opp and piece.piece_type in (
+            chess.KING, chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT
+        ):
+            targets.append(piece.piece_type)
+    return targets
+
 
 def _explain_mistake_he(
     board_before: chess.Board,
     after_mistake: chess.Board,
     played_move: chess.Move,
+    best_move: chess.Move,
     best_is_mate: bool,
     best_cp: int,
     played_is_mate: bool,
@@ -59,36 +103,62 @@ def _explain_mistake_he(
     mistake_pv: list[chess.Move],
     mistake_pv_san: str,
 ) -> str:
+    player_color = board_before.turn
+    opp_color = not player_color
     reasons: list[str] = []
-    cp_loss = max(0, best_cp - played_cp)
-    pawn_loss = cp_loss / 100.0
 
     if best_is_mate and best_cp > 0 and not (played_is_mate and played_cp > 0):
-        reasons.append("החמצת מט כפוי שהיה זמין בעמדה")
+        reasons.append("החמצת מט כפוי שהיה זמין לך כבר עכשיו")
 
     if played_is_mate and played_cp < 0:
-        reasons.append("המהלך מאפשר ליריב לבצע מט כפוי")
-    elif mistake_pv:
-        opp_first = mistake_pv[0]
-        if opp_first in after_mistake.legal_moves:
-            opp_san = after_mistake.san(opp_first)
-            if after_mistake.is_capture(opp_first):
-                captured = after_mistake.piece_at(opp_first.to_square)
-                if captured:
-                    piece_he = PIECE_NAMES_HE.get(captured.piece_type, "כלי")
-                    reasons.append(f"המהלך מאפשר ליריב להכות את ה{piece_he} עם {opp_san}")
-                else:
-                    reasons.append(f"המהלך מאפשר ליריב הכאה חזקה עם {opp_san}")
-            temp = after_mistake.copy()
-            temp.push(opp_first)
-            if temp.is_check():
-                reasons.append(f"היריב מגיב בשח ({opp_san}) ותופס יוזמה")
+        reasons.append("המהלך פותח ליריב איום מט כפוי שאי אפשר לעצור")
+    else:
+        # Check if the move left a piece hanging that wasn't hanging before
+        before_hanging = {sq for _, sq in _find_hanging_pieces(board_before, player_color)}
+        after_hanging = _find_hanging_pieces(after_mistake, player_color)
+        new_hanging = [(pt, sq) for pt, sq in after_hanging if sq not in before_hanging]
+        if new_hanging:
+            pt, sq = new_hanging[0]
+            piece_he = PIECE_NAMES_HE.get(pt, "כלי")
+            if chess.square_name(played_move.to_square) == sq:
+                reasons.append(f"הזזת את ה{piece_he} למשבצת {sq} שבה הוא אינו מוגן ועלול להיטרף")
+            else:
+                reasons.append(f"המהלך משאיר את ה{piece_he} שלך במשבצת {sq} ללא הגנה")
 
-    reasons.append(
-        f"הערכת העמדה ירדה מ-{best_eval_str} ל-{played_eval_str} (אובדן של כ-{pawn_loss:.1f} רגלים)"
-    )
-    if mistake_pv_san:
-        reasons.append(f"המשך הענישה של היריב: {mistake_pv_san}")
+        # Inspect opponent's immediate reply and PV outcome
+        if mistake_pv:
+            opp_first = mistake_pv[0]
+            if opp_first in after_mistake.legal_moves:
+                opp_san = after_mistake.san(opp_first)
+                if after_mistake.is_capture(opp_first):
+                    captured = after_mistake.piece_at(opp_first.to_square)
+                    if captured:
+                        cap_he = PIECE_NAMES_HE.get(captured.piece_type, "כלי")
+                        reasons.append(f"היריב יכול להכות מיד את ה{cap_he} שלך ({opp_san})")
+                temp = after_mistake.copy()
+                temp.push(opp_first)
+                if temp.is_check():
+                    reasons.append(f"היריב נותן לך שח ({opp_san}) ותופס את היוזמה")
+                fork_targets = _count_attacked_valuable_targets(temp, opp_color, opp_first.to_square)
+                if len(fork_targets) >= 2:
+                    reasons.append("המהלך מאפשר ליריב ליצור מזלג ולתקוף שני כלים במקביל")
+
+            # Check net material lost along opponent's punishment PV (up to 4 plies)
+            sim = after_mistake.copy()
+            start_diff = _material_score(sim, player_color) - _material_score(sim, opp_color)
+            for mv in mistake_pv[:4]:
+                if mv not in sim.legal_moves:
+                    break
+                sim.push(mv)
+            end_diff = _material_score(sim, player_color) - _material_score(sim, opp_color)
+            if start_diff - end_diff >= 2:
+                reasons.append("בהמשך היריב מרוויח יתרון חומרי משמעותי")
+
+    if not reasons:
+        best_san = board_before.san(best_move)
+        reasons.append(
+            f"זהו מהלך פסיבי שמחמיץ את ההזדמנות החזקה שהייתה לך ({best_san}) ומאפשר ליריב להתארגן בהגנה"
+        )
 
     return ". ".join(reasons) + "."
 
@@ -99,33 +169,62 @@ def _explain_best_he(
     best_is_mate: bool,
     best_cp: int,
     best_eval_str: str,
+    pv: list[chess.Move],
     pv_san: str,
 ) -> str:
+    player_color = board_before.turn
+    opp_color = not player_color
     reasons: list[str] = []
+
     after_best = board_before.copy()
     after_best.push(best_move)
 
     if after_best.is_checkmate():
-        reasons.append("המהלך מנחית מט מיידי!")
+        reasons.append("המהלך מנחית מט מיידי ומסיים את המשחק")
     elif best_is_mate and best_cp > 0:
-        reasons.append(f"המהלך כופה מט ({best_eval_str})")
+        reasons.append("המהלך כופה מט תוך מספר מהלכים — ליריב אין הגנה")
     else:
+        # Check if it saves a hanging piece
+        before_hanging = _find_hanging_pieces(board_before, player_color)
+        after_hanging_sqs = {sq for _, sq in _find_hanging_pieces(after_best, player_color)}
+        saved = [(pt, sq) for pt, sq in before_hanging if sq not in after_hanging_sqs]
+        if saved and not board_before.is_capture(best_move):
+            pt, _ = saved[0]
+            reasons.append(f"המהלך מציל ומגן על ה{PIECE_NAMES_HE.get(pt, 'כלי')} שלך שהיה מאוים")
+
         if board_before.is_capture(best_move):
             captured = board_before.piece_at(best_move.to_square)
             if captured:
-                piece_he = PIECE_NAMES_HE.get(captured.piece_type, "כלי")
-                reasons.append(f"מכה את ה{piece_he} של היריב")
-            else:
-                reasons.append("מבצע הכאה משתלמת")
+                cap_he = PIECE_NAMES_HE.get(captured.piece_type, "כלי")
+                if captured.piece_type == chess.PAWN and after_best.is_check():
+                    reasons.append("המהלך מפרק את ההגנה סביב מלך היריב ופותח התקפה ישירה")
+                else:
+                    reasons.append(f"אתה מכה את ה{cap_he} של היריב")
         if best_move.promotion:
             promo_he = PIECE_NAMES_HE.get(best_move.promotion, "כלי")
-            reasons.append(f"מכתיר רגלי ל{promo_he}")
+            reasons.append(f"אתה מכתיר רגלי ל{promo_he}")
         if after_best.is_check():
-            reasons.append("נותן שח ליריב ומגביל את אפשרויות ההגנה שלו")
+            reasons.append("אתה נותן שח ליריב ומאלץ אותו להגיב")
 
-    reasons.append(f"שומר על ההערכה הטובה ביותר בעמדה ({best_eval_str})")
-    if pv_san:
-        reasons.append(f"המשך מומלץ: {pv_san}")
+        fork_targets = _count_attacked_valuable_targets(after_best, player_color, best_move.to_square)
+        if len(fork_targets) >= 2:
+            reasons.append("המהלך יוצר איום כפול ותוקף כמה כלים חשובים במקביל")
+
+        # Check net material gained along PV
+        sim = board_before.copy()
+        start_diff = _material_score(sim, player_color) - _material_score(sim, opp_color)
+        for mv in pv[:5]:
+            if mv not in sim.legal_moves:
+                break
+            sim.push(mv)
+        end_diff = _material_score(sim, player_color) - _material_score(sim, opp_color)
+        if end_diff - start_diff >= 2 and not reasons:
+            reasons.append("המהלך מתחיל מהלך טקטי שמזכה אותך ביתרון חומרי")
+        elif end_diff - start_diff >= 2:
+            reasons.append("בהמשך אתה זוכה ביתרון חומרי ברור")
+
+    if not reasons:
+        reasons.append("המהלך משפר את מיקום הכלים שלך, שולט בעמדה ומקשה על היריב להתארגן")
 
     return ". ".join(reasons) + "."
 
@@ -289,6 +388,7 @@ def analyze_games(
                         board_before=board,
                         after_mistake=after_board,
                         played_move=move,
+                        best_move=best_move,
                         best_is_mate=best_is_mate,
                         best_cp=best_cp,
                         played_is_mate=played_is_mate,
@@ -304,6 +404,7 @@ def analyze_games(
                         best_is_mate=best_is_mate,
                         best_cp=best_cp,
                         best_eval_str=best_eval_str,
+                        pv=pv,
                         pv_san=pv_san,
                     )
                     puzzles.append(

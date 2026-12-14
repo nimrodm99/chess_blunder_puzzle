@@ -157,11 +157,10 @@ class PuzzleStore:
         cp_loss = row["cp_loss"]
         pv_san = row["pv_san"]
         mistake_reason_he = row["mistake_reason_he"] or (
-            f"הערכת העמדה ירדה מ-{best_eval} ל-{played_eval} (אובדן של כ-{cp_loss / 100:.1f} רגלים)."
+            "המהלך מחליש את העמדה ומאפשר ליריב לקחת יוזמה או להרוויח יתרון."
         )
         best_reason_he = row["best_reason_he"] or (
-            f"שומר על ההערכה הטובה ביותר בעמדה ({best_eval})."
-            + (f" המשך מומלץ: {pv_san}." if pv_san else "")
+            "זהו המהלך החזק ביותר בעמדה ששומר על ההגנה ומייצר איומים על היריב."
         )
         return StoredPuzzle(
             id=row["id"],

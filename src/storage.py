@@ -200,7 +200,16 @@ class PuzzleStore:
                 """,
                 (puzzle_date,),
             ).fetchall()
-        return [self._row_to_puzzle(r) for r in rows]
+        seen: set[tuple[str, str]] = set()
+        result: list[StoredPuzzle] = []
+        for r in rows:
+            p = self._row_to_puzzle(r)
+            key = (p.game_url, p.best_move_uci)
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(p)
+        return result
 
     def get_puzzle(self, puzzle_id: int) -> StoredPuzzle | None:
         with self._connect() as conn:

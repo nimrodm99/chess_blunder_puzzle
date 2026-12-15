@@ -330,6 +330,7 @@ def analyze_games(
                 chess.WHITE if g.player_color == "white" else chess.BLACK
             )
             board = parsed.board()
+            seen_best_uci: set[str] = set()
 
             for move in parsed.mainline_moves():
                 if board.turn != player_chess_color:
@@ -381,6 +382,12 @@ def analyze_games(
                 )
 
                 if category is not None:
+                    best_uci = best_move.uci()
+                    if best_uci in seen_best_uci:
+                        board.push(move)
+                        continue
+                    seen_best_uci.add(best_uci)
+
                     mistake_pv = post_info.get("pv", [])
                     mistake_pv_san = _format_pv_san(after_board, mistake_pv)
                     pv_san = _format_pv_san(board, pv)
